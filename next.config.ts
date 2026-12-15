@@ -25,7 +25,13 @@ const nextConfig: NextConfig = {
   // /w page by a rewrite: one hop, address bar stays /W. PERMANENT: every printed
   // tag depends on /W returning the landing page. Never remove or redirect it.
   async rewrites() {
-    return [{ source: "/W", destination: "/w" }];
+    // Printed campaign links, terrascapeslv.com/ad-1001 (QR codes encode them in uppercase).
+    // PERMANENT: every printed sticker and postcard depends on these.
+    return [
+      { source: "/W", destination: "/w" },
+      { source: "/ad-:n(\\d+)", destination: "/t/ad-:n" },
+      { source: "/AD-:n(\\d+)", destination: "/t/ad-:n" },
+    ];
   },
 };
 
