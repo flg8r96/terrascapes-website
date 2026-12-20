@@ -39,8 +39,7 @@ export default async function TermsPage() {
             <li>Open to homeowners planning a landscape project within the next 12 months.</li>
             <li>One prize per household. A repeat entry from the same phone number or address gets the same result.</li>
             <li>The result is decided by a random draw when you submit the form, using the odds below.</li>
-            <li>Discounts apply to a signed TerraScapes landscape contract at or above the project minimum shown. They have no cash value.</li>
-            <li>The watering stake is handed over at your on-site estimate for a qualifying project. It is not mailed.</li>
+            <li>The watering stake is free, with nothing to buy. We hand it to you at your free on-site estimate. It is not mailed.</li>
             {t && <li>Prizes are valid for {t.expiryDays} days from the day you spin.</li>}
             <li>TerraScapes may confirm eligibility when we call you to schedule the estimate.</li>
           </ul>
@@ -51,7 +50,6 @@ export default async function TermsPage() {
                 <tr className="border-b border-white/30 text-sm text-white/70">
                   <th className="py-2 pr-4">Prize</th>
                   <th className="py-2 pr-4">Chance</th>
-                  <th className="py-2">Minimum project</th>
                 </tr>
               </thead>
               <tbody>
@@ -59,7 +57,6 @@ export default async function TermsPage() {
                   <tr key={p.id} className="border-b border-white/10">
                     <td className="py-2 pr-4 font-medium">{p.label}</td>
                     <td className="py-2 pr-4">{p.odds}%</td>
-                    <td className="py-2">{p.min ? `$${p.min.toLocaleString("en-US")}` : "None"}</td>
                   </tr>
                 ))}
               </tbody>

@@ -8,19 +8,21 @@ import { Button } from "@/components/ui/button";
 // The printed-link cookie (ts_tc) is attached server-side by app/api/lead/route.ts.
 const LEAD_ENDPOINT = process.env.NEXT_PUBLIC_LEAD_ENDPOINT || "/api/lead";
 
-// Slice order for the picture only. Ids match lib/marketing/prizes.js in the command center.
+// Seven equal slices, six of them the stake, so the picture matches the 85/15 odds. Ids match
+// lib/marketing/prizes.js in the command center.
 const SLICES = [
-  { id: "d50", text: "$50 off", color: "#e8742a" },
-  { id: "d100", text: "$100 off", color: "#1f3d2b" },
   { id: "stake", text: "Free stake", color: "#e8742a" },
-  { id: "d250", text: "$250 off", color: "#1f3d2b" },
-  { id: "d500", text: "$500 off", color: "#e8742a" },
-  { id: "d1000", text: "$1,000 off", color: "#1f3d2b" },
+  { id: "stake", text: "Free stake", color: "#1f3d2b" },
+  { id: "stake", text: "Free stake", color: "#e8742a" },
+  { id: "none", text: "No prize", color: "#4b5563" },
+  { id: "stake", text: "Free stake", color: "#1f3d2b" },
+  { id: "stake", text: "Free stake", color: "#e8742a" },
+  { id: "stake", text: "Free stake", color: "#1f3d2b" },
 ];
 const SLICE = 360 / SLICES.length;
 const WHEEL_BG = `conic-gradient(${SLICES.map((s, i) => `${s.color} ${i * SLICE}deg ${(i + 1) * SLICE}deg`).join(",")})`;
 
-type Prize = { id: string; label: string; terms: string };
+type Prize = { id: string; kind: string; label: string; terms: string };
 type Result = { qualified: boolean; prize?: Prize; expiryDays?: number };
 type Status = "idle" | "sending" | "spinning" | "done" | "error";
 
@@ -32,7 +34,8 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
   const wheel = useRef<HTMLDivElement>(null);
 
   function spinTo(prizeId: string) {
-    const i = Math.max(0, SLICES.findIndex((s) => s.id === prizeId));
+    const matches = SLICES.flatMap((s, n) => (s.id === prizeId ? [n] : []));
+    const i = matches[Math.floor(Math.random() * matches.length)] ?? 0;
     const center = (i + 0.5) * SLICE;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     setStatus("spinning");
@@ -116,7 +119,7 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
               >
                 {SLICES.map((s, i) => (
                   <span
-                    key={s.id}
+                    key={i}
                     className="absolute left-1/2 top-1/2 w-[110px] -translate-y-1/2 text-center text-sm font-bold text-white"
                     style={{
                       transformOrigin: "0 50%",
@@ -128,7 +131,13 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
                 ))}
               </div>
             </div>
-            {status === "done" && result.prize && (
+            {status === "done" && result.prize?.kind === "none" && (
+              <div className="mt-8" role="status">
+                <p className="text-3xl font-bold">No prize this time</p>
+                <p className="mt-3 text-white/80">Your on-site estimate is still free. We’ll call you to set it up.</p>
+              </div>
+            )}
+            {status === "done" && result.prize && result.prize.kind !== "none" && (
               <div className="mt-8" role="status">
                 <p className="text-sm font-semibold uppercase tracking-wide text-[#e8742a]">You won</p>
                 <p className="mt-1 text-3xl font-bold">{result.prize.label}</p>
@@ -197,7 +206,7 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
           {status === "sending" ? "Sending…" : "Spin the wheel"}
         </Button>
         <p className="mt-3 text-xs text-white/60">
-          For homeowners planning a landscape project. Minimum project size applies to discounts.{" "}
+          85% chance of a free watering stake, 15% chance of no prize. For homeowners planning a landscape project.{" "}
           <a className="underline" href="/offer/terms">
             Odds and terms
           </a>
