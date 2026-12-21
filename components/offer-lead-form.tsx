@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 // Flyer offer: qualifying form, then the wheel. The prize is drawn by the command center when the
@@ -20,6 +20,7 @@ const SLICES = [
   { id: "stake", text: "Free stake", color: "#1f3d2b" },
 ];
 const SLICE = 360 / SLICES.length;
+const SPIN_MS = 4500;
 const WHEEL_BG = `conic-gradient(${SLICES.map((s, i) => `${s.color} ${i * SLICE}deg ${(i + 1) * SLICE}deg`).join(",")})`;
 
 type Prize = { id: string; kind: string; label: string; terms: string };
@@ -31,16 +32,30 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<Result | null>(null);
   const [angle, setAngle] = useState(0);
-  const wheel = useRef<HTMLDivElement>(null);
+  const [target, setTarget] = useState(0);
+
+  // The wheel has to be on screen at 0 degrees before it gets its final angle, or the browser draws
+  // it already stopped and nothing moves. Two frames: one to paint, one to start the transition.
+  useEffect(() => {
+    if (status !== "spinning") return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setAngle(target));
+    });
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const timer = window.setTimeout(() => setStatus("done"), reduce ? 50 : SPIN_MS + 300);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [status, target]);
 
   function spinTo(prizeId: string) {
     const matches = SLICES.flatMap((s, n) => (s.id === prizeId ? [n] : []));
     const i = matches[Math.floor(Math.random() * matches.length)] ?? 0;
     const center = (i + 0.5) * SLICE;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    setTarget(360 * (reduce ? 0 : 6) - center);
     setStatus("spinning");
-    setAngle(360 * (reduce ? 0 : 6) - center);
-    window.setTimeout(() => setStatus("done"), reduce ? 50 : 5200);
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -108,12 +123,11 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
                 aria-hidden="true"
               />
               <div
-                ref={wheel}
                 className="relative h-full w-full rounded-full border-4 border-white"
                 style={{
                   background: WHEEL_BG,
                   transform: `rotate(${angle}deg)`,
-                  transition: "transform 5s cubic-bezier(0.12, 0.7, 0.1, 1)",
+                  transition: `transform ${SPIN_MS}ms cubic-bezier(0.12, 0.7, 0.1, 1)`,
                 }}
                 aria-hidden="true"
               >
