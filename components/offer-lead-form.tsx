@@ -1,66 +1,26 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 
-// Flyer offer: qualifying form, then the wheel. The prize is drawn by the command center when the
-// form is submitted (app/api/lead -> command center /api/lead); the wheel only shows that result.
+// Flyer offer: qualifying form. Every qualifying homeowner gets the same contract-size discount
+// (no wheel, no chance: Nevada's prize rules, NRS 598.136/598.137). The offer text comes from the
+// command center (app/api/lead -> command center /api/lead, lib/marketing/prizes.js).
 // The printed-link cookie (ts_tc) is attached server-side by app/api/lead/route.ts.
 const LEAD_ENDPOINT = process.env.NEXT_PUBLIC_LEAD_ENDPOINT || "/api/lead";
 
-// Seven equal slices, six of them the stake, so the picture matches the 85/15 odds. Ids match
-// lib/marketing/prizes.js in the command center.
-const SLICES = [
-  { id: "stake", text: "Free stake", color: "#e8742a" },
-  { id: "stake", text: "Free stake", color: "#1f3d2b" },
-  { id: "stake", text: "Free stake", color: "#e8742a" },
-  { id: "none", text: "No prize", color: "#4b5563" },
-  { id: "stake", text: "Free stake", color: "#1f3d2b" },
-  { id: "stake", text: "Free stake", color: "#e8742a" },
-  { id: "stake", text: "Free stake", color: "#1f3d2b" },
-];
-const SLICE = 360 / SLICES.length;
-const SPIN_MS = 4500;
-const WHEEL_BG = `conic-gradient(${SLICES.map((s, i) => `${s.color} ${i * SLICE}deg ${(i + 1) * SLICE}deg`).join(",")})`;
-
 type Prize = { id: string; kind: string; label: string; terms: string };
 type Result = { qualified: boolean; prize?: Prize; expiryDays?: number };
-type Status = "idle" | "sending" | "spinning" | "done" | "error";
+type Status = "idle" | "sending" | "done" | "error";
 
 export function OfferLeadForm({ nameId }: { nameId?: string }) {
   const [status, setStatus] = useState<Status>("idle");
   const [message, setMessage] = useState("");
   const [result, setResult] = useState<Result | null>(null);
-  const [angle, setAngle] = useState(0);
-  const [target, setTarget] = useState(0);
-
-  // The wheel has to be on screen at 0 degrees before it gets its final angle, or the browser draws
-  // it already stopped and nothing moves. Two frames: one to paint, one to start the transition.
-  useEffect(() => {
-    if (status !== "spinning") return;
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => setAngle(target));
-    });
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const timer = window.setTimeout(() => setStatus("done"), reduce ? 50 : SPIN_MS + 300);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.clearTimeout(timer);
-    };
-  }, [status, target]);
-
-  function spinTo(prizeId: string) {
-    const matches = SLICES.flatMap((s, n) => (s.id === prizeId ? [n] : []));
-    const i = matches[Math.floor(Math.random() * matches.length)] ?? 0;
-    const center = (i + 0.5) * SLICE;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    setTarget(360 * (reduce ? 0 : 6) - center);
-    setStatus("spinning");
-  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status === "sending" || status === "spinning") return;
+    if (status === "sending") return;
     const form = event.currentTarget;
     const data = new FormData(form);
     if (data.get("company_url")) {
@@ -84,7 +44,7 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
           email: data.get("email"),
           budget: "Not asked (flyer offer)",
           financing: "Not asked",
-          message: `Flyer offer spin.${notes ? ` ${notes}` : ""}`,
+          message: `Flyer offer.${notes ? ` ${notes}` : ""}`,
           company_url: data.get("company_url"),
           offer: {
             homeowner: data.get("homeowner") === "yes",
@@ -104,77 +64,35 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
       window.gtag?.("event", "generate_lead", { method: "flyer-offer" });
       setResult(json.offer as Result);
       form.reset();
-      if (json.offer.qualified && json.offer.prize) spinTo(json.offer.prize.id);
-      else setStatus("done");
+      setStatus("done");
     } catch {
       setStatus("error");
       setMessage("Couldn’t reach us just now. Please call (702) 600-1167.");
     }
   }
 
-  if (result && (status === "spinning" || status === "done")) {
+  if (result && status === "done") {
     return (
-      <div className="mt-8 text-center">
-        {result.qualified && (
+      <div className="mt-8 text-center" role="status">
+        {result.qualified && result.prize ? (
           <>
-            <div className="relative mx-auto h-[300px] w-[300px]">
-              <div
-                className="absolute left-1/2 top-[-10px] z-10 h-0 w-0 -translate-x-1/2 border-x-[12px] border-t-[22px] border-x-transparent border-t-white"
-                aria-hidden="true"
-              />
-              <div
-                className="relative h-full w-full rounded-full border-4 border-white"
-                style={{
-                  background: WHEEL_BG,
-                  transform: `rotate(${angle}deg)`,
-                  transition: `transform ${SPIN_MS}ms cubic-bezier(0.12, 0.7, 0.1, 1)`,
-                }}
-                aria-hidden="true"
-              >
-                {SLICES.map((s, i) => (
-                  <span
-                    key={i}
-                    className="absolute left-1/2 top-1/2 w-[110px] -translate-y-1/2 text-center text-sm font-bold text-white"
-                    style={{
-                      transformOrigin: "0 50%",
-                      transform: `rotate(${(i + 0.5) * SLICE - 90}deg) translateX(34px)`,
-                    }}
-                  >
-                    {s.text}
-                  </span>
-                ))}
-              </div>
-            </div>
-            {status === "done" && result.prize?.kind === "none" && (
-              <div className="mt-8" role="status">
-                <p className="text-3xl font-bold">No prize this time</p>
-                <p className="mt-3 text-white/80">Your on-site estimate is still free. We’ll call you to set it up.</p>
-              </div>
-            )}
-            {status === "done" && result.prize && result.prize.kind !== "none" && (
-              <div className="mt-8" role="status">
-                <p className="text-sm font-semibold uppercase tracking-wide text-[#e8742a]">You won</p>
-                <p className="mt-1 text-3xl font-bold">{result.prize.label}</p>
-                <p className="mt-3 text-white/80">{result.prize.terms}</p>
-                <p className="mt-3 text-white/80">
-                  We’ll call you to set up your on-site estimate. Prize valid for {result.expiryDays} days from today.
-                </p>
-              </div>
-            )}
+            <p className="text-sm font-semibold uppercase tracking-wide text-[#e8742a]">You’re all set</p>
+            <p className="mt-1 text-3xl font-bold">{result.prize.label}</p>
+            <p className="mt-3 text-white/80">{result.prize.terms}</p>
+            <p className="mt-3 text-white/80">We’ll call you to set up your free design consultation.</p>
           </>
-        )}
-        {!result.qualified && (
-          <div role="status">
+        ) : (
+          <>
             <p className="text-2xl font-bold">Thanks, we got your info.</p>
             <p className="mt-3 text-white/80">
-              Prizes are for homeowners planning a landscape project in the next 12 months, so no spin this time. We’ll be
-              in touch if we can help. Questions? Call (702) 600-1167.
+              The flyer discount is for homeowners planning a landscape project in the next 12 months. We’ll be in touch if
+              we can help. Questions? Call (702) 600-1167.
             </p>
-          </div>
+          </>
         )}
         <p className="mt-6 text-sm text-white/60">
           <a className="underline" href="/offer/terms">
-            Prize odds and terms
+            Offer terms
           </a>
         </p>
       </div>
@@ -217,12 +135,12 @@ export function OfferLeadForm({ nameId }: { nameId?: string }) {
       </div>
       <div>
         <Button type="submit" disabled={status === "sending"} className="w-full">
-          {status === "sending" ? "Sending…" : "Spin the wheel"}
+          {status === "sending" ? "Sending…" : "Book my free consultation"}
         </Button>
         <p className="mt-3 text-xs text-white/60">
-          85% chance of a free watering stake, 15% chance of no prize. For homeowners planning a landscape project.{" "}
+          For homeowners planning a landscape project. One discount per household.{" "}
           <a className="underline" href="/offer/terms">
-            Odds and terms
+            Offer terms
           </a>
         </p>
         {message && (
